@@ -432,7 +432,14 @@ export default function App() {
   }
 
   if (userProfile?.role === 'admin') {
-    return <AdminOverview onLogout={handleLogout} />;
+    return (
+      <AdminOverview
+        buyerEmail={userProfile?.email}
+        buyerToken={token}
+        companyName={userProfile?.companyName}
+        onLogout={handleLogout}
+      />
+    );
   }
 
   return (
