@@ -281,6 +281,41 @@ export default function BuyerDashboard({ buyerEmail, buyerToken }) {
                         Farmer: <span className="font-bold">{item.farmerContact}</span>
                       </span>
                     </div>
+                    {(() => {
+                      const phoneCandidate = item.farmerPhone || item.farmerContact || "";
+                      const match = String(phoneCandidate).match(/(\+?254\d{9}|0[17]\d{8})/);
+                      const phone = match ? match[0] : "";
+                      if (!phone) return null;
+                      const digits = phone.replace(/\D/g, "");
+                      const waNumber = digits.startsWith("0") ? `254${digits.slice(1)}` : digits;
+                      const msg = encodeURIComponent(
+                        `Hello, regarding my AgriTrack offer for ${kg || ""} kg of ${item.cropType} at KES ${price}/kg.`
+                      );
+                      return (
+                        <div className="flex flex-wrap items-center gap-2 pl-7 pt-1 text-xs">
+                          <a
+                            href={`tel:${phone}`}
+                            className="px-2.5 py-1 rounded bg-[#E8F5E9] text-[#1B5E20] font-semibold border border-[#A5D6A7] hover:bg-[#C8E6C9]"
+                          >
+                            Call {phone}
+                          </a>
+                          <a
+                            href={`sms:${phone}?body=${msg}`}
+                            className="px-2.5 py-1 rounded bg-[#E3F2FD] text-[#1565C0] font-semibold border border-[#90CAF9] hover:bg-[#BBDEFB]"
+                          >
+                            SMS
+                          </a>
+                          <a
+                            href={`https://wa.me/${waNumber}?text=${msg}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="px-2.5 py-1 rounded bg-[#DCFCE7] text-[#166534] font-semibold border border-[#86EFAC] hover:bg-[#BBF7D0]"
+                          >
+                            WhatsApp
+                          </a>
+                        </div>
+                      );
+                    })()}
                     <div className="flex items-center text-[#424242]">
                       <MapPin size={18} className="mr-3 text-[#757575]" />
                       <span>Location: {item.location}</span>

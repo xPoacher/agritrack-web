@@ -240,6 +240,39 @@ const GlobalStockFeed = ({ buyerEmail, buyerToken, companyName }) => {
                         </span>
                       </div>
 
+                      {(crop.farmerPhone || /^(\+?254|0[17])\d{8}$/.test(String(crop.farmerId || "").trim())) && (() => {
+                        const rawPhone = String(crop.farmerPhone || crop.farmerId).trim();
+                        const digits = rawPhone.replace(/\D/g, "");
+                        const waNumber = digits.startsWith("0") ? `254${digits.slice(1)}` : digits;
+                        const msg = encodeURIComponent(
+                          `Hello ${crop.farmerName || "Farmer"}, I am contacting you via AgriTrack regarding your ${crop.cropType} (${availKg} kg) in ${crop.location || "Nyeri"}.`
+                        );
+                        return (
+                          <div className="flex flex-wrap items-center gap-2 pl-7 pt-1 text-xs">
+                            <a
+                              href={`tel:${rawPhone}`}
+                              className="px-2.5 py-1 rounded bg-[#E8F5E9] text-[#1B5E20] font-semibold border border-[#A5D6A7] hover:bg-[#C8E6C9]"
+                            >
+                              Call ({rawPhone})
+                            </a>
+                            <a
+                              href={`sms:${rawPhone}?body=${msg}`}
+                              className="px-2.5 py-1 rounded bg-[#E3F2FD] text-[#1565C0] font-semibold border border-[#90CAF9] hover:bg-[#BBDEFB]"
+                            >
+                              SMS
+                            </a>
+                            <a
+                              href={`https://wa.me/${waNumber}?text=${msg}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="px-2.5 py-1 rounded bg-[#DCFCE7] text-[#166534] font-semibold border border-[#86EFAC] hover:bg-[#BBF7D0]"
+                            >
+                              WhatsApp
+                            </a>
+                          </div>
+                        );
+                      })()}
+
                       <div className="flex items-center text-[#2E7D32] font-semibold text-sm bg-[#E8F5E9] p-2 rounded border border-[#C8E6C9] mt-2">
                         <TrendingUp size={16} className="mr-2" />
                         <span>Fulfillment Rate: {crop.successRate || 'Pending'}</span>
