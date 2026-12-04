@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Lock, Mail, Building, Key, Eye, EyeOff } from 'lucide-react';
 import { api } from './api';
 import BuyerPortal from './components/BuyerPortal';
@@ -17,10 +17,22 @@ export default function App() {
   const [view, setView] = useState('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
   const [companyName, setCompanyName] = useState('');
   const [code, setCode] = useState('');
   const [message, setMessage] = useState({ type: '', text: '' });
   const [showPassword, setShowPassword] = useState(false);
+
+  useEffect(() => {
+    const onUnauthorized = () => {
+      setToken('');
+      setUserProfile(null);
+      setView('login');
+      setMessage({ type: 'error', text: 'Session expired. Please sign in again.' });
+    };
+    window.addEventListener('agritrack:unauthorized', onUnauthorized);
+    return () => window.removeEventListener('agritrack:unauthorized', onUnauthorized);
+  }, []);
 
   const handleRegister = async (e) => {
     e.preventDefault();
@@ -81,6 +93,51 @@ export default function App() {
       setUserProfile(profile);
     } catch (err) {
       setMessage({ type: 'error', text: err.response?.data?.message || 'Invalid login code' });
+    }
+  };
+
+  const handleForgotPassword = async (e) => {
+    e.preventDefault();
+    setMessage({ type: '', text: '' });
+    try {
+      const response = await api.post('/auth/forgot-password', { email });
+      setMessage({
+        type: 'success',
+        text: response.data?.message || 'Reset code sent to your email.',
+      });
+      setCode('');
+      setNewPassword('');
+      setView('reset-password');
+    } catch (err) {
+      setMessage({
+        type: 'error',
+        text: err.response?.data?.message || 'Unable to send password reset code',
+      });
+    }
+  };
+
+  const handleResetPassword = async (e) => {
+    e.preventDefault();
+    setMessage({ type: '', text: '' });
+    try {
+      const response = await api.post('/auth/reset-password', {
+        email,
+        code,
+        newPassword,
+      });
+      setMessage({
+        type: 'success',
+        text: response.data?.message || 'Password reset successful. You can now log in.',
+      });
+      setPassword('');
+      setNewPassword('');
+      setCode('');
+      setView('login');
+    } catch (err) {
+      setMessage({
+        type: 'error',
+        text: err.response?.data?.message || 'Failed to reset password',
+      });
     }
   };
 
@@ -188,7 +245,19 @@ export default function App() {
                 </div>
               </div>
               <div>
-                <label className="block text-sm font-semibold text-[#424242] mb-1">Password</label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-sm font-semibold text-[#424242]">Password</label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMessage({ type: '', text: '' });
+                      setView('forgot-password');
+                    }}
+                    className="text-xs font-semibold text-[#2E7D32] hover:underline"
+                  >
+                    Forgot password?
+                  </button>
+                </div>
                 <div className="relative">
                   <input
                     type={showPassword ? 'text' : 'password'}
@@ -219,6 +288,101 @@ export default function App() {
                   Register here
                 </button>
               </p>
+            </form>
+          )}
+
+          {view === 'forgot-password' && (
+            <form onSubmit={handleForgotPassword} className="space-y-4">
+              <div>
+                <label className="block text-sm font-semibold text-[#424242] mb-1">Account Email</label>
+                <div className="relative">
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@company.com"
+                    className="w-full pl-10 pr-4 py-2 border border-[#A5D6A7] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2E7D32]"
+                  />
+                  <Mail className="absolute left-3 top-2.5 text-[#757575]" size={18} />
+                </div>
+                <p className="text-xs text-[#757575] mt-2">
+                  We will send a 6-digit password reset code to your email.
+                </p>
+              </div>
+              <button
+                type="submit"
+                className="w-full bg-[#2E7D32] text-white py-2.5 rounded-lg font-bold hover:bg-[#1B5E20]"
+              >
+                Send Reset Code
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMessage({ type: '', text: '' });
+                  setView('login');
+                }}
+                className="w-full mt-2 text-[#757575] text-sm hover:text-[#424242]"
+              >
+                Back to Login
+              </button>
+            </form>
+          )}
+
+          {view === 'reset-password' && (
+            <form onSubmit={handleResetPassword} className="space-y-4">
+              <div>
+                <label className="block text-sm font-semibold text-[#424242] mb-1">6-Digit Reset Code</label>
+                <div className="relative">
+                  <input
+                    type="text"
+                    required
+                    maxLength={6}
+                    value={code}
+                    onChange={(e) => setCode(e.target.value)}
+                    placeholder="000000"
+                    className="w-full pl-10 pr-4 py-2 border border-[#A5D6A7] rounded-lg tracking-widest font-mono text-center text-xl focus:outline-none focus:ring-2 focus:ring-[#2E7D32]"
+                  />
+                  <Key className="absolute left-3 top-3 text-[#757575]" size={18} />
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-[#424242] mb-1">New Password</label>
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    minLength={6}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    className="w-full pl-10 pr-10 py-2 border border-[#A5D6A7] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2E7D32]"
+                  />
+                  <Lock className="absolute left-3 top-2.5 text-[#757575]" size={18} />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3 top-2.5 text-[#757575] hover:text-[#424242]"
+                  >
+                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
+                </div>
+              </div>
+              <button
+                type="submit"
+                className="w-full bg-[#2E7D32] text-white py-2.5 rounded-lg font-bold hover:bg-[#1B5E20]"
+              >
+                Update Password
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMessage({ type: '', text: '' });
+                  setView('login');
+                }}
+                className="w-full mt-2 text-[#757575] text-sm hover:text-[#424242]"
+              >
+                Cancel
+              </button>
             </form>
           )}
 
