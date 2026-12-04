@@ -13,6 +13,7 @@ const GlobalStockFeed = ({ buyerEmail, buyerToken, companyName }) => {
 
   const [procuredModal, setProcuredModal] = useState(null);
   const [bidPrice, setBidPrice] = useState('');
+  const [requestedKg, setRequestedKg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
 
@@ -39,14 +40,40 @@ const GlobalStockFeed = ({ buyerEmail, buyerToken, companyName }) => {
     if (buyerToken) fetchInventory();
   }, [buyerToken, harvestFrom, harvestTo]);
 
+  const getAvailableKg = (crop) => {
+    if (!crop) return 0;
+    const raw =
+      crop.harvestStatus === 'Harvested'
+        ? crop.quantityAvailable ?? crop.expectedYield ?? 0
+        : crop.expectedYield ?? crop.quantityAvailable ?? 0;
+    return Math.max(0, Number(raw) || 0);
+  };
+
   const handleProcure = (crop) => {
+    const maxKg = getAvailableKg(crop);
     setProcuredModal(crop);
     setBidPrice('');
+    setRequestedKg(maxKg > 0 ? String(Math.min(10, maxKg)) : '');
     setSuccessMessage('');
   };
 
   const submitOffer = async () => {
+    const maxKg = getAvailableKg(procuredModal);
     const numericPrice = Number(bidPrice);
+    const numericKg = Number(requestedKg);
+
+    if (maxKg <= 0) {
+      alert('This crop batch currently has 0 kg available to reserve.');
+      return;
+    }
+    if (!requestedKg || Number.isNaN(numericKg) || numericKg <= 0) {
+      alert('Please enter a valid quantity in kg greater than 0.');
+      return;
+    }
+    if (numericKg > maxKg) {
+      alert(`Requested quantity (${numericKg} kg) exceeds available stock (${maxKg} kg).`);
+      return;
+    }
     if (!bidPrice || Number.isNaN(numericPrice) || numericPrice <= 0) {
       alert('Please enter a valid price per kg greater than 0.');
       return;
@@ -57,13 +84,23 @@ const GlobalStockFeed = ({ buyerEmail, buyerToken, companyName }) => {
       await api.post('/sync/offer', {
         cropId: procuredModal.id,
         price: numericPrice,
+        requestedKg: numericKg,
+        quantityKg: numericKg,
+        buyerEmail,
+        companyName,
       });
 
-      setSuccessMessage('Offer sent successfully! The farmer will review it shortly.');
+      setSuccessMessage(
+        `Offer for ${numericKg} kg at KES ${numericPrice}/kg (Total: KES ${(numericKg * numericPrice).toLocaleString()}) sent!`
+      );
       setTimeout(() => setProcuredModal(null), 2000);
     } catch (err) {
       console.error('Error submitting offer:', err);
-      alert('Failed to submit offer. Please try again.');
+      const backendMsg =
+        err?.response?.data?.message ||
+        err?.message ||
+        'Failed to submit offer. Please try again.';
+      alert(Array.isArray(backendMsg) ? backendMsg.join(', ') : backendMsg);
     } finally {
       setIsSubmitting(false);
     }
@@ -82,6 +119,9 @@ const GlobalStockFeed = ({ buyerEmail, buyerToken, companyName }) => {
   if (error) {
     return <div className="p-10 text-center text-red-600 font-bold">{error}</div>;
   }
+
+  const modalAvailableKg = getAvailableKg(procuredModal);
+  const estimatedTotalKes = (Number(requestedKg) || 0) * (Number(bidPrice) || 0);
 
   return (
     <div className="p-6 font-sans">
@@ -131,96 +171,108 @@ const GlobalStockFeed = ({ buyerEmail, buyerToken, companyName }) => {
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredInventory.map((crop) => (
-              <div
-                key={crop.id}
-                className="bg-white rounded-lg shadow-sm border border-[#C8E6C9] p-6 hover:shadow-md transition-shadow flex flex-col justify-between"
-              >
-                <div>
-                  <div className="flex justify-between items-start mb-4">
-                    <h2 className="text-xl font-bold text-[#1B5E20]">{crop.cropType}</h2>
-                    <span
-                      className={`px-3 py-1 rounded-full text-xs font-bold ${
-                        crop.harvestStatus === 'Harvested'
-                          ? 'bg-[#E8F5E9] text-[#2E7D32]'
-                          : 'bg-[#FFF3E0] text-[#F57C00]'
-                      }`}
-                    >
-                      {crop.harvestStatus}
-                    </span>
-                  </div>
+            {filteredInventory.map((crop) => {
+              const availKg = getAvailableKg(crop);
+              const outOfStock = availKg <= 0;
 
-                  <div className="space-y-3 mb-6">
-                    <div className="flex items-center text-[#424242]">
-                      <Package size={18} className="mr-3 text-[#757575]" />
-                      <span>
-                        <span className="font-semibold text-[#1B5E20]">
-                          {crop.harvestStatus === 'Harvested' ? crop.quantityAvailable : crop.expectedYield} kg
-                        </span>
-                        <span className="text-sm ml-1 text-[#757575]">
-                          {crop.harvestStatus === 'Harvested' ? 'Available' : 'Expected'}
-                        </span>
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between text-[#424242]">
-                      <div className="flex items-center">
-                        <MapPin size={18} className="mr-3 text-[#757575]" />
-                        <span>{crop.location || 'Nyeri Central Ward'}</span>
-                      </div>
-                      <a
-                        className="text-xs text-[#1976D2] underline"
-                        target="_blank"
-                        rel="noreferrer"
-                        href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-                          crop.location || 'Nyeri'
-                        )}`}
-                      >
-                        View on map
-                      </a>
-                    </div>
-
-                    {crop.estimatedHarvestDate && (
-                      <div className="text-sm text-[#424242]">
-                        Expected harvest:{' '}
-                        <span className="font-semibold">
-                          {new Date(Number(crop.estimatedHarvestDate)).toLocaleDateString('en-KE')}
-                        </span>
-                      </div>
-                    )}
-
-                    <div className="flex items-center text-[#424242]">
-                      <Sprout size={18} className="mr-3 text-[#757575]" />
-                      <span>
-                        Farmer: <span className="font-medium">{crop.farmerName || crop.farmerId}</span>
-                      </span>
-                    </div>
-
-                    <div className="flex items-center text-[#2E7D32] font-semibold text-sm bg-[#E8F5E9] p-2 rounded border border-[#C8E6C9] mt-2">
-                      <TrendingUp size={16} className="mr-2" />
-                      <span>Fulfillment Rate: {crop.successRate || 'Pending'}</span>
-                    </div>
-
-                    {crop.topBid && (
-                      <div className="text-sm text-[#F57C00] font-medium mt-1">
-                        Top active bid: KES {crop.topBid}/kg
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <button
-                  onClick={() => handleProcure(crop)}
-                  className={`w-full py-2.5 rounded-lg font-bold transition-colors mt-4 flex justify-center items-center ${
-                    crop.harvestStatus === 'Harvested'
-                      ? 'bg-[#2E7D32] hover:bg-[#1B5E20] text-white'
-                      : 'bg-[#795548] hover:bg-[#5D4037] text-white'
-                  }`}
+              return (
+                <div
+                  key={crop.id}
+                  className="bg-white rounded-lg shadow-sm border border-[#C8E6C9] p-6 hover:shadow-md transition-shadow flex flex-col justify-between"
                 >
-                  {crop.harvestStatus === 'Harvested' ? 'Submit Procurement Bid' : 'Reserve Future Yield'}
-                </button>
-              </div>
-            ))}
+                  <div>
+                    <div className="flex justify-between items-start mb-4">
+                      <h2 className="text-xl font-bold text-[#1B5E20]">{crop.cropType}</h2>
+                      <span
+                        className={`px-3 py-1 rounded-full text-xs font-bold ${
+                          outOfStock
+                            ? 'bg-red-100 text-red-700'
+                            : crop.harvestStatus === 'Harvested'
+                            ? 'bg-[#E8F5E9] text-[#2E7D32]'
+                            : 'bg-[#FFF3E0] text-[#F57C00]'
+                        }`}
+                      >
+                        {outOfStock ? 'Out of Stock' : crop.harvestStatus}
+                      </span>
+                    </div>
+
+                    <div className="space-y-3 mb-6">
+                      <div className="flex items-center text-[#424242]">
+                        <Package size={18} className="mr-3 text-[#757575]" />
+                        <span>
+                          <span className="font-semibold text-[#1B5E20]">{availKg} kg</span>
+                          <span className="text-sm ml-1 text-[#757575]">
+                            {crop.harvestStatus === 'Harvested' ? 'Available' : 'Expected'}
+                          </span>
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between text-[#424242]">
+                        <div className="flex items-center">
+                          <MapPin size={18} className="mr-3 text-[#757575]" />
+                          <span>{crop.location || 'Nyeri Central Ward'}</span>
+                        </div>
+                        <a
+                          className="text-xs text-[#1976D2] underline"
+                          target="_blank"
+                          rel="noreferrer"
+                          href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                            crop.location || 'Nyeri'
+                          )}`}
+                        >
+                          View on map
+                        </a>
+                      </div>
+
+                      {crop.estimatedHarvestDate && (
+                        <div className="text-sm text-[#424242]">
+                          Expected harvest:{' '}
+                          <span className="font-semibold">
+                            {new Date(Number(crop.estimatedHarvestDate)).toLocaleDateString('en-KE')}
+                          </span>
+                        </div>
+                      )}
+
+                      <div className="flex items-center text-[#424242]">
+                        <Sprout size={18} className="mr-3 text-[#757575]" />
+                        <span>
+                          Farmer: <span className="font-medium">{crop.farmerName || crop.farmerId}</span>
+                        </span>
+                      </div>
+
+                      <div className="flex items-center text-[#2E7D32] font-semibold text-sm bg-[#E8F5E9] p-2 rounded border border-[#C8E6C9] mt-2">
+                        <TrendingUp size={16} className="mr-2" />
+                        <span>Fulfillment Rate: {crop.successRate || 'Pending'}</span>
+                      </div>
+
+                      {crop.topBid && (
+                        <div className="text-sm text-[#F57C00] font-medium mt-1">
+                          Top active bid: KES {crop.topBid}/kg
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <button
+                    onClick={() => handleProcure(crop)}
+                    disabled={outOfStock}
+                    className={`w-full py-2.5 rounded-lg font-bold transition-colors mt-4 flex justify-center items-center ${
+                      outOfStock
+                        ? 'bg-gray-200 text-gray-500 cursor-not-allowed'
+                        : crop.harvestStatus === 'Harvested'
+                        ? 'bg-[#2E7D32] hover:bg-[#1B5E20] text-white'
+                        : 'bg-[#795548] hover:bg-[#5D4037] text-white'
+                    }`}
+                  >
+                    {outOfStock
+                      ? 'Unavailable (0 kg)'
+                      : crop.harvestStatus === 'Harvested'
+                      ? 'Submit Procurement Bid'
+                      : 'Reserve Future Yield'}
+                  </button>
+                </div>
+              );
+            })}
           </div>
         )}
 
@@ -245,29 +297,51 @@ const GlobalStockFeed = ({ buyerEmail, buyerToken, companyName }) => {
                 <>
                   <div className="bg-[#F1F8E9] p-4 rounded-lg mb-4 border border-[#C8E6C9]">
                     <p className="text-[#424242]">
-                      Target:{' '}
-                      <span className="font-bold text-[#1B5E20]">
-                        {procuredModal.quantityAvailable || procuredModal.expectedYield} kg
-                      </span>{' '}
-                      of <span className="font-bold text-[#1B5E20]">{procuredModal.cropType}</span>
+                      Available Pool:{' '}
+                      <span className="font-bold text-[#1B5E20]">{modalAvailableKg} kg</span> of{' '}
+                      <span className="font-bold text-[#1B5E20]">{procuredModal.cropType}</span>
                     </p>
                     <p className="text-sm text-[#757575] mt-1">
                       Farmer: {procuredModal.farmerName || procuredModal.farmerId}
                     </p>
                   </div>
 
-                  <div className="mb-6">
+                  <div className="mb-4">
+                    <label className="block text-[#424242] text-sm font-bold mb-2">
+                      Quantity to Reserve / Procure (kg) — Max {modalAvailableKg} kg
+                    </label>
+                    <input
+                      type="number"
+                      min="0.1"
+                      step="any"
+                      max={modalAvailableKg}
+                      value={requestedKg}
+                      onChange={(e) => setRequestedKg(e.target.value)}
+                      placeholder={`e.g. ${Math.min(50, modalAvailableKg || 10)}`}
+                      className="w-full px-4 py-2 border border-[#ccc] rounded-lg focus:outline-none focus:border-[#2E7D32]"
+                    />
+                  </div>
+
+                  <div className="mb-4">
                     <label className="block text-[#424242] text-sm font-bold mb-2">
                       Your Offer Price (KES per kg)
                     </label>
                     <input
                       type="number"
                       min="1"
+                      step="any"
                       value={bidPrice}
                       onChange={(e) => setBidPrice(e.target.value)}
                       placeholder="e.g. 50"
                       className="w-full px-4 py-2 border border-[#ccc] rounded-lg focus:outline-none focus:border-[#2E7D32]"
                     />
+                  </div>
+
+                  <div className="bg-[#FAFAFA] border border-[#E0E0E0] rounded-lg p-3 mb-6 flex justify-between items-center text-sm">
+                    <span className="text-[#616161] font-medium">Estimated Offer Value:</span>
+                    <span className="font-bold text-[#1B5E20] text-base">
+                      KES {estimatedTotalKes.toLocaleString()}
+                    </span>
                   </div>
 
                   <div className="flex gap-3">
@@ -279,7 +353,7 @@ const GlobalStockFeed = ({ buyerEmail, buyerToken, companyName }) => {
                     </button>
                     <button
                       onClick={submitOffer}
-                      disabled={isSubmitting}
+                      disabled={isSubmitting || modalAvailableKg <= 0}
                       className="flex-1 bg-[#2E7D32] text-white py-3 rounded-lg font-bold hover:bg-[#1B5E20] transition-colors disabled:opacity-50"
                     >
                       {isSubmitting ? 'Sending...' : 'Send Offer'}

@@ -9,8 +9,11 @@ import {
   ClipboardList,
   RefreshCw,
   Trash2,
+  FileSpreadsheet,
+  Printer,
 } from 'lucide-react';
 import BuyerPortal from './BuyerPortal';
+import { exportAdminSystemCsv, printAdminSystemReport } from '../utils/adminReportExport';
 
 export default function AdminOverview({ buyerEmail, buyerToken, companyName, onLogout }) {
   const [portalMode, setPortalMode] = useState('admin');
@@ -124,7 +127,23 @@ export default function AdminOverview({ buyerEmail, buyerToken, companyName, onL
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => exportAdminSystemCsv(data || {})}
+              disabled={!data}
+              className="flex items-center gap-1.5 bg-[#E8F5E9] text-[#1B5E20] border border-[#A5D6A7] px-3 py-2 rounded-lg text-sm font-semibold hover:bg-[#C8E6C9] disabled:opacity-50"
+            >
+              <FileSpreadsheet size={16} /> Export CSV
+            </button>
+            <button
+              type="button"
+              onClick={() => printAdminSystemReport(data || {})}
+              disabled={!data}
+              className="flex items-center gap-1.5 bg-[#1B5E20] text-white px-3 py-2 rounded-lg text-sm font-semibold hover:bg-[#2E7D32] disabled:opacity-50"
+            >
+              <Printer size={16} /> Print / PDF
+            </button>
             <button
               type="button"
               onClick={() => setPortalMode('buyer')}
