@@ -19,6 +19,7 @@ export default function AdminOverview({ buyerEmail, buyerToken, companyName, onL
   const [portalMode, setPortalMode] = useState('admin');
   const [activeTab, setActiveTab] = useState('offers');
   const [data, setData] = useState(null);
+  const [revenue, setRevenue] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState('');
   const [banner, setBanner] = useState('');
@@ -26,8 +27,12 @@ export default function AdminOverview({ buyerEmail, buyerToken, companyName, onL
   const loadOverview = async () => {
     setLoading(true);
     try {
-      const res = await api.get('/admin/overview');
+      const [res, revRes] = await Promise.all([
+        api.get('/admin/overview'),
+        api.get('/payments/admin/revenue').catch(() => ({ data: { totalRevenueKes: 0, activeSubscribers: 0, recentPayments: [] } })),
+      ]);
       setData(res.data);
+      setRevenue(revRes.data);
     } catch (err) {
       setBanner(err.response?.data?.message || 'Failed to load admin telemetry');
     } finally {
@@ -196,6 +201,7 @@ export default function AdminOverview({ buyerEmail, buyerToken, companyName, onL
                 { id: 'buyers', label: `Buyers (${data.buyers?.length || 0})`, icon: Users },
                 { id: 'crops', label: `Crop Lots (${data.recentCrops?.length || 0})`, icon: Sprout },
                 { id: 'farmers', label: `Farmers (${data.farmers?.length || 0})`, icon: Users },
+                { id: 'revenue', label: `Revenue (KES ${(revenue?.totalRevenueKes || 0).toLocaleString()})`, icon: ShieldCheck },
               ].map((tab) => {
                 const Icon = tab.icon;
                 return (
@@ -215,6 +221,59 @@ export default function AdminOverview({ buyerEmail, buyerToken, companyName, onL
                 );
               })}
             </div>
+
+            {activeTab === 'revenue' && (
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="bg-white p-4 rounded-xl border border-[#C8E6C9]">
+                    <div className="text-xs uppercase text-[#757575]">Total Earnings</div>
+                    <div className="text-2xl font-bold text-[#1B5E20]">KES {(revenue?.totalRevenueKes || 0).toLocaleString()}</div>
+                  </div>
+                  <div className="bg-white p-4 rounded-xl border border-[#C8E6C9]">
+                    <div className="text-xs uppercase text-[#757575]">Subscriptions / Reservation Fees</div>
+                    <div className="text-lg font-bold text-[#2E7D32]">
+                      KES {(revenue?.subscriptionRevenueKes || 0).toLocaleString()} / KES {(revenue?.reservationRevenueKes || 0).toLocaleString()}
+                    </div>
+                  </div>
+                  <div className="bg-white p-4 rounded-xl border border-[#C8E6C9]">
+                    <div className="text-xs uppercase text-[#757575]">Active Subscribers</div>
+                    <div className="text-2xl font-bold text-[#2E7D32]">{revenue?.activeSubscribers || 0}</div>
+                  </div>
+                </div>
+                <div className="bg-white rounded-xl border border-[#C8E6C9] overflow-x-auto">
+                  <table className="w-full text-sm text-left">
+                    <thead className="bg-[#E8F5E9] text-[#1B5E20] uppercase text-xs">
+                      <tr>
+                        <th className="px-4 py-3">Receipt</th>
+                        <th className="px-4 py-3">Buyer</th>
+                        <th className="px-4 py-3">Type</th>
+                        <th className="px-4 py-3">Amount</th>
+                        <th className="px-4 py-3">Method</th>
+                        <th className="px-4 py-3">Date</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {(revenue?.recentPayments || []).map((p) => (
+                        <tr key={p.id}>
+                          <td className="px-4 py-3 font-mono text-xs">{p.mpesaReceipt || p.id}</td>
+                          <td className="px-4 py-3">
+                            <div className="font-semibold">{p.companyName || p.buyerEmail}</div>
+                            <div className="text-xs text-slate-500">{p.buyerEmail}</div>
+                          </td>
+                          <td className="px-4 py-3">{p.paymentType}</td>
+                          <td className="px-4 py-3 font-bold text-[#1B5E20]">KES {Number(p.amountKes || 0).toLocaleString()}</td>
+                          <td className="px-4 py-3">{p.method}</td>
+                          <td className="px-4 py-3 text-xs">{new Date(Number(p.createdAt)).toLocaleString()}</td>
+                        </tr>
+                      ))}
+                      {(revenue?.recentPayments || []).length === 0 && (
+                        <tr><td colSpan={6} className="px-4 py-6 text-center text-slate-500">No payments recorded yet.</td></tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
 
             {activeTab === 'offers' && (
               <div className="bg-white rounded-xl border border-[#C8E6C9] overflow-x-auto">
