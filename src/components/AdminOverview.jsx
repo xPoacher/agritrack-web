@@ -11,6 +11,7 @@ import {
   Trash2,
   FileSpreadsheet,
   Printer,
+  AlertTriangle,
 } from 'lucide-react';
 import BuyerPortal from './BuyerPortal';
 import { exportAdminSystemCsv, printAdminSystemReport } from '../utils/adminReportExport';
@@ -20,6 +21,7 @@ export default function AdminOverview({ buyerEmail, buyerToken, companyName, onL
   const [activeTab, setActiveTab] = useState('offers');
   const [data, setData] = useState(null);
   const [revenue, setRevenue] = useState(null);
+  const [tickets, setTickets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState('');
   const [banner, setBanner] = useState('');
@@ -27,12 +29,14 @@ export default function AdminOverview({ buyerEmail, buyerToken, companyName, onL
   const loadOverview = async () => {
     setLoading(true);
     try {
-      const [res, revRes] = await Promise.all([
+      const [res, revRes, tktRes] = await Promise.all([
         api.get('/admin/overview'),
         api.get('/payments/admin/revenue').catch(() => ({ data: { totalRevenueKes: 0, activeSubscribers: 0, recentPayments: [] } })),
+        api.get('/admin/support/tickets').catch(() => ({ data: [] })),
       ]);
       setData(res.data);
       setRevenue(revRes.data);
+      setTickets(Array.isArray(tktRes?.data) ? tktRes.data : []);
     } catch (err) {
       setBanner(err.response?.data?.message || 'Failed to load admin telemetry');
     } finally {
@@ -120,6 +124,20 @@ export default function AdminOverview({ buyerEmail, buyerToken, companyName, onL
     }
   };
 
+
+  const handleTicketStatus = async (ticketId, status) => {
+    setBusyId(ticketId);
+    setBanner('');
+    try {
+      await api.patch(`/admin/support/tickets/${ticketId}/status`, { status });
+      await loadOverview();
+    } catch (err) {
+      setBanner(err.response?.data?.message || 'Failed to update ticket status');
+    } finally {
+      setBusyId('');
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#F1F8E9] p-4 sm:p-6">
       <div className="max-w-6xl mx-auto space-y-6">
@@ -202,6 +220,7 @@ export default function AdminOverview({ buyerEmail, buyerToken, companyName, onL
                 { id: 'crops', label: `Crop Lots (${data.recentCrops?.length || 0})`, icon: Sprout },
                 { id: 'farmers', label: `Farmers (${data.farmers?.length || 0})`, icon: Users },
                 { id: 'revenue', label: `Revenue (KES ${(revenue?.totalRevenueKes || 0).toLocaleString()})`, icon: ShieldCheck },
+                { id: 'tickets', label: `Tickets (${tickets.length})`, icon: AlertTriangle },
               ].map((tab) => {
                 const Icon = tab.icon;
                 return (
@@ -272,6 +291,72 @@ export default function AdminOverview({ buyerEmail, buyerToken, companyName, onL
                     </tbody>
                   </table>
                 </div>
+              </div>
+            )}
+
+            {activeTab === 'tickets' && (
+              <div className="bg-white rounded-xl border border-[#C8E6C9] overflow-x-auto">
+                <table className="w-full text-sm text-left">
+                  <thead className="bg-[#FFF3E0] text-[#E65100] uppercase text-xs">
+                    <tr>
+                      <th className="px-4 py-3">Ticket ID</th>
+                      <th className="px-4 py-3">Reporter</th>
+                      <th className="px-4 py-3">Category / Severity</th>
+                      <th className="px-4 py-3">Issue</th>
+                      <th className="px-4 py-3">Status</th>
+                      <th className="px-4 py-3">Date</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {tickets.map((t) => (
+                      <tr key={t.id}>
+                        <td className="px-4 py-3 font-mono text-xs whitespace-nowrap">{t.id}</td>
+                        <td className="px-4 py-3">
+                          <div className="font-semibold">{t.companyName || t.reporterEmail}</div>
+                          <div className="text-xs text-slate-500">{t.reporterEmail}</div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="font-medium">{t.category}</div>
+                          <span
+                            className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                              t.severity === 'Critical' || t.severity === 'High'
+                                ? 'bg-red-100 text-red-700'
+                                : 'bg-amber-100 text-amber-800'
+                            }`}
+                          >
+                            {t.severity}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 max-w-xs">
+                          <div className="font-bold text-[#1B5E20]">{t.subject}</div>
+                          <div className="text-xs text-slate-600 mt-0.5 whitespace-pre-wrap">{t.description}</div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <select
+                            disabled={busyId === t.id}
+                            value={t.status}
+                            onChange={(e) => handleTicketStatus(t.id, e.target.value)}
+                            className="border border-[#A5D6A7] rounded px-2 py-1 text-xs bg-white font-semibold"
+                          >
+                            <option value="Open">Open</option>
+                            <option value="In Progress">In Progress</option>
+                            <option value="Resolved">Resolved</option>
+                          </select>
+                        </td>
+                        <td className="px-4 py-3 text-xs whitespace-nowrap">
+                          {new Date(Number(t.createdAt)).toLocaleString()}
+                        </td>
+                      </tr>
+                    ))}
+                    {tickets.length === 0 && (
+                      <tr>
+                        <td colSpan={6} className="px-4 py-6 text-center text-slate-500">
+                          No problem reports submitted yet.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
               </div>
             )}
 
