@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { AlertTriangle, CheckCircle2, Send } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { AlertTriangle, CheckCircle2, Send, RefreshCw } from 'lucide-react';
 import { api } from '../api';
 
 export default function ReportProblem({ buyerEmail, companyName }) {
@@ -10,6 +10,25 @@ export default function ReportProblem({ buyerEmail, companyName }) {
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
+  const [myTickets, setMyTickets] = useState([]);
+  const [loadingTickets, setLoadingTickets] = useState(false);
+
+  const loadMyTickets = async () => {
+    if (!buyerEmail) return;
+    setLoadingTickets(true);
+    try {
+      const res = await api.get(`/support/tickets/mine?reporterEmail=${encodeURIComponent(buyerEmail)}`);
+      setMyTickets(Array.isArray(res.data) ? res.data : []);
+    } catch {
+      setMyTickets([]);
+    } finally {
+      setLoadingTickets(false);
+    }
+  };
+
+  useEffect(() => {
+    loadMyTickets();
+  }, [buyerEmail]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -28,6 +47,7 @@ export default function ReportProblem({ buyerEmail, companyName }) {
       setResult(res.data);
       setSubject('');
       setDescription('');
+      await loadMyTickets();
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to submit report. Please try again.');
     } finally {
@@ -35,15 +55,21 @@ export default function ReportProblem({ buyerEmail, companyName }) {
     }
   };
 
+  const statusBadge = (status) => {
+    if (status === 'Resolved') return 'bg-green-100 text-green-800';
+    if (status === 'In Progress') return 'bg-blue-100 text-blue-800';
+    return 'bg-amber-100 text-amber-800';
+  };
+
   return (
-    <div className="max-w-3xl mx-auto p-6">
+    <div className="max-w-4xl mx-auto p-6 space-y-6">
       <div className="bg-white rounded-2xl border border-[#C8E6C9] shadow-sm p-6 md:p-8 space-y-6">
         <div className="flex items-start gap-3">
           <AlertTriangle className="text-[#F57C00] shrink-0 mt-1" size={26} />
           <div>
             <h2 className="text-2xl font-bold text-[#1B5E20]">Report a Problem</h2>
             <p className="text-sm text-[#757575]">
-              Submit an issue directly to the AgriTrack system administrator. Reports are logged in the admin console and emailed immediately.
+              Submit an issue directly to the AgriTrack administrator and track its resolution status below.
             </p>
           </div>
         </div>
@@ -55,8 +81,8 @@ export default function ReportProblem({ buyerEmail, companyName }) {
               <strong>Report Submitted — Ticket {result.ticket?.id}</strong>
               <p className="mt-0.5">
                 {result.emailSent
-                  ? 'The admin has been notified via system email.'
-                  : 'Your ticket is saved in the admin console.'}
+                  ? 'The admin has been notified via email.'
+                  : 'Your ticket is saved and visible in your tracker below.'}
               </p>
             </div>
           </div>
@@ -114,7 +140,7 @@ export default function ReportProblem({ buyerEmail, companyName }) {
             <label className="block text-xs font-bold uppercase text-[#616161] mb-1">Description</label>
             <textarea
               required
-              rows={5}
+              rows={4}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Explain what happened, which crop lot or offer ID was involved, and any error messages shown."
@@ -131,6 +157,47 @@ export default function ReportProblem({ buyerEmail, companyName }) {
             {submitting ? 'Sending Report...' : 'Submit Problem Report'}
           </button>
         </form>
+      </div>
+
+      {/* Buyer Report Tracker */}
+      <div className="bg-white rounded-2xl border border-[#C8E6C9] shadow-sm p-6 space-y-4">
+        <div className="flex items-center justify-between">
+          <h3 className="text-lg font-bold text-[#1B5E20]">My Submitted Reports ({myTickets.length})</h3>
+          <button
+            type="button"
+            onClick={loadMyTickets}
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#2E7D32] hover:underline"
+          >
+            <RefreshCw size={14} className={loadingTickets ? 'animate-spin' : ''} /> Refresh
+          </button>
+        </div>
+
+        {myTickets.length === 0 ? (
+          <p className="text-sm text-[#757575]">You haven't submitted any reports yet.</p>
+        ) : (
+          <div className="space-y-3">
+            {myTickets.map((t) => (
+              <div key={t.id} className="border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-xs text-slate-500">{t.id}</span>
+                    <span className="text-xs px-2 py-0.5 rounded bg-[#E8F5E9] text-[#1B5E20] font-semibold">
+                      {t.category}
+                    </span>
+                    <span className={`text-xs px-2 py-0.5 rounded-full font-bold ${statusBadge(t.status)}`}>
+                      {t.status}
+                    </span>
+                  </div>
+                  <div className="font-bold text-sm text-[#1B5E20]">{t.subject}</div>
+                  <p className="text-xs text-slate-600 whitespace-pre-wrap">{t.description}</p>
+                </div>
+                <div className="text-[11px] text-slate-400 whitespace-nowrap">
+                  {new Date(Number(t.createdAt)).toLocaleString()}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
